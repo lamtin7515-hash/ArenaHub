@@ -226,6 +226,7 @@ ArenaHub/
 │
 ├── docs/
 │   ├── 00-project-overview/
+│   │   └── project-context-and-rules.md
 │   ├── 01-discovery/
 │   │   ├── 01-research-plan.md
 │   │   ├── 02-secondary-research.md
@@ -237,13 +238,24 @@ ArenaHub/
 │   │   └── 03-srs.md
 │   ├── 03-system-design/
 │   │   ├── diagrams/
+│   │   │   ├── 01-use-case/
+│   │   │   ├── 02-activity/
+│   │   │   ├── 03-sequence/
+│   │   │   ├── 04-state-machine/
+│   │   │   ├── 05-component/
+│   │   │   ├── 06-class/
+│   │   │   └── 07-deployment/
 │   │   ├── architecture/
 │   │   ├── database/
 │   │   └── api/
 │   ├── 04-ui-ux/
+│   │   ├── 01-user-flow-and-ia.md
+│   │   └── figma-links.md
 │   ├── 05-testing/
+│   │   └── test-plan.md
 │   ├── 06-deployment/
 │   ├── 07-project-management/
+│   │   └── ArenaHub_Project_Development_Plan.docx
 │   └── 08-references/
 │
 ├── infra/
@@ -322,7 +334,8 @@ GitHub Actions may be introduced for automated testing and build workflows.
 Project documentation is maintained in the `docs/` directory:
 
 - **Completed (Week 1 – Discovery, Product Research & SRS):**
-  - `ArenaHub_Project_Development_Plan.docx` – Project development plan, task tracking, and progress log.
+  - `docs/07-project-management/ArenaHub_Project_Development_Plan.docx` – Project development plan, task tracking, decision log, change log, and risk register.
+  - `docs/00-project-overview/project-context-and-rules.md` – Project context summary and 17 mandatory engineering governance rules.
   - `docs/01-discovery/01-research-plan.md` (`AH-DISC-001`) – Desk research scope and 13 research questions.
   - `docs/01-discovery/02-secondary-research.md` (`AH-DISC-002`) – Secondary research evidence log (`[EVID-01]` → `[EVID-25]`).
   - `docs/01-discovery/03-problem-analysis.md` (`AH-DISC-003`) – As-Is workflow and bottleneck analysis across 9 domains.
@@ -330,18 +343,28 @@ Project documentation is maintained in the `docs/` directory:
   - `docs/02-requirements/01-product-benchmarking-report.md` (`AH-PROD-001`) – 10-criteria benchmarking of Toornament, Challonge, and Battlefy.
   - `docs/02-requirements/02-competitive-gap-and-features.md` (`AH-PROD-002`) – 5 competitive gaps, differentiation, and proposed feature list.
   - `docs/02-requirements/03-srs.md` (`AH-REQ-001`) – Software Requirements Specification (`CONFIRMED` MVP scope, RBAC, 24 Use Cases, FR/NFR, 16 Business Rules, and State Transitions).
+- **Completed (Week 2 – System Modeling):**
+  - `docs/03-system-design/diagrams/01-use-case/` – Use Case Diagram (`4 Actors`, `1 System Scheduler`, `24 Use Cases`).
+  - `docs/03-system-design/diagrams/02-activity/` – Activity Diagrams (`AD-01` → `AD-05`).
+  - `docs/03-system-design/diagrams/03-sequence/` – Sequence Diagrams (`SD-01` → `SD-06`).
+  - `docs/03-system-design/diagrams/04-state-machine/` – State Machine Diagrams (`SM-01` → `SM-05`).
+  - `docs/03-system-design/diagrams/05-component/` – Component Diagram (`Modular Monolith` 10 business modules).
+  - `docs/03-system-design/diagrams/06-class/` – Selective Class Diagram (`Domain Entities`, `GameRuleStrategy`, `Core Engines & Services`).
+  - `docs/03-system-design/diagrams/07-deployment/` – Deployment Diagram (`Docker Compose` multi-container topology).
+- **In Progress (Week 2 – UI/UX Design):**
+  - `docs/04-ui-ux/01-user-flow-and-ia.md` (`AH-UI-001`) – Information Architecture, Sitemap, and role-based User Flows.
+  - `docs/04-ui-ux/figma-links.md` (`AH-UI-002`) – Figma workspace links, Design System tokens, and 12-screen MVP progress tracker.
 - **Pending (Week 2 – Week 8):**
-  - UML Diagrams (`docs/03-system-design/diagrams/`).
+  - Remaining 10/12 High-fidelity UI screens & Interactive Prototype on Figma (`docs/04-ui-ux/`).
   - System Architecture & ADRs (`docs/03-system-design/architecture/`).
   - Database Schema & ERD (`docs/03-system-design/database/`).
   - API Specification (`docs/03-system-design/api/`).
-  - UI/UX Design & Figma Prototype (`docs/04-ui-ux/`).
   - Test Plan & Test Reports (`docs/05-testing/`).
   - Deployment & Installation Guides (`docs/06-deployment/`).
 
 ## 13. Current Project Status
 
-**Current Phase: Week 1 Completed (Phase 1–3: Problem Discovery, Product Research & SRS Completed) / Preparing for Phase 4 – System Modeling (Week 2)**
+**Current Phase: Week 2 In Progress – Phase 4: System Modeling (`AH-004`) Completed / Phase 5: UI/UX Design (`AH-005`) In Progress**
 
 Completed:
 
@@ -349,12 +372,16 @@ Completed:
 - **Phase 1 – Problem Discovery (`AH-001`):** Completed all 4 deliverables in `docs/01-discovery/` (`AH-DISC-001` → `AH-DISC-004`).
 - **Phase 2 – Product Research (`AH-002`):** Completed benchmarking report and competitive gap analysis in `docs/02-requirements/` (`AH-PROD-001` → `AH-PROD-002`).
 - **Phase 3 – Requirement Analysis (`AH-003`):** Completed `docs/02-requirements/03-srs.md` (`AH-REQ-001`) with `CONFIRMED` MVP scope (18 feature groups, Multi-stage support, Single Elimination Auto/Manual, Manual Group Stage / Swiss Stage / Double Elimination, Generic + Clash of Clans + Arena of Valor rulesets).
+- **Phase 4 – System Modeling (`AH-004`):** Completed all 7 UML diagram sets (`.md` specifications and `.drawio` diagrams) in `docs/03-system-design/diagrams/`, verified 100% consistent with `03-srs.md`.
+
+In Progress:
+
+- **Phase 5 – UI/UX Design (`AH-005`):** Completed User Flow & Information Architecture (`01-user-flow-and-ia.md`), Figma tracking sheet (`figma-links.md`), Cover/Overview, Low-fidelity Wireframes, Design System, and 2/12 responsive screens (`Landing Page` and `Tournament Discovery` for Desktop `1440px` and Mobile `390px`); 10 remaining screens and Interactive Prototype are in progress.
 
 Pending:
 
-- **Phase 4:** System Modeling / UML Diagrams (`AH-004`).
-- **Phase 5:** UI/UX Design / Figma (`AH-005`).
-- **Phase 6:** System Architecture, Database Design & ERD (`AH-006`).
+- **Phase 5 (Remaining):** Complete remaining 10/12 High-fidelity UI screens and Interactive Prototype on Figma (`AH-005`).
+- **Phase 6:** System Architecture, ADRs, Database Design, ERD & API Specification (`AH-006`).
 - **Phase 7:** Backend & Frontend Implementation (`AH-007` → `AH-010`).
 - **Phase 8 & 9:** Testing & Deployment (`AH-011`, `AH-012`).
 
