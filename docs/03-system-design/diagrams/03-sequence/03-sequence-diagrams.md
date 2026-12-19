@@ -17,7 +17,7 @@
 | **SD-05** | Nộp kết quả, Bằng chứng & Xác nhận chéo        | `UC-17`, `UC-18`, `BR-12` → `BR-16`         | `sd-05-match-result-verification.drawio` |
 | **SD-06** | Cập nhật Real-time qua WebSocket & Đồng bộ lại | `UC-23`, `UC-24`                            | `sd-06-websocket-realtime-sync.drawio`   |
 
-> **Ghi chú kiến trúc:** Các lựa chọn triển khai hạ tầng chi tiết như cơ chế Token xác thực (JWT hay Session) và dịch vụ lưu trữ ảnh bằng chứng (Local Volume / MinIO / S3 / Cloudinary) đang ở trạng thái **PROPOSED** và sẽ được chốt ADR chính thức ở **Phase 6 (`AH-006`)**. Trong các sơ đồ dưới đây, hai thành phần này được biểu diễn thông qua tầng trừu tượng hóa (`AuthService`, `EvidenceStorageService`).
+> **Ghi chú kiến trúc (`CONFIRMED` – `AH-ARCH-001`):** Cơ chế xác thực dùng JWT Access Token `15 phút` + HttpOnly Refresh Cookie `7 ngày` (`ADR-005`) và dịch vụ lưu trữ ảnh bằng chứng dùng `LocalVolumeStorageService` trên Docker volume `evidence_data` kèm kiểm tra magic bytes thuần (`ADR-006`). Các sơ đồ dưới đây đã đồng bộ tên endpoint và bảng dữ liệu với `AH-API-001`, `AH-API-002` và `AH-DB-001`.
 
 ---
 
@@ -93,7 +93,7 @@ sequenceDiagram
     activate UI
     UI->>TournCtrl: POST /api/v1/tournaments (CreateTournamentRequestDTO)
     activate TournCtrl
-    TournCtrl->>TournSvc: createTournament(organizerId, requestDTO)
+    TournSvc->>TournSvc: Validate cấu hình Stages (BR-04, BR-09 Swiss Liên Quân N=8/16 - ADR-007)
     activate TournSvc
 
     TournSvc->>RulesetRepo: findByIdAndActiveTrue(rulesetId)
@@ -167,7 +167,7 @@ sequenceDiagram
 
     Player->>UI: Chọn giải đấu, chọn đội (nếu giải đội) và nhấn Đăng ký
     activate UI
-    UI->>RegCtrl: POST /api/v1/tournaments/{id}/registrations (RegistrationDTO)
+    UI->>RegCtrl: POST /api/v1/tournaments/{tournamentId}/entries (CreateEntryRequestDTO)
     activate RegCtrl
     RegCtrl->>RegSvc: registerParticipant(tournamentId, userId, dto)
     activate RegSvc
@@ -180,7 +180,7 @@ sequenceDiagram
     DB-->>TournRepo: TournamentEntity (Locked)
     deactivate TournRepo
 
-    RegSvc->>RegRepo: Kiểm tra REGISTRATION_OPEN, trùng đơn (BR-01), trùng đội viên (BR-02), Roster (BR-03) và suất trống
+    RegSvc->>RegRepo: Kiểm tra REGISTRATION_OPEN, chặn Organizer tự đăng ký (ADR-005), trùng đơn (BR-01), trùng đội viên (BR-02), Roster (BR-03) và suất trống
     activate RegRepo
     RegRepo->>DB: SELECT count và kiểm tra ràng buộc đăng ký
     DB-->>RegRepo: Kết quả kiểm tra
@@ -193,9 +193,9 @@ sequenceDiagram
         UI-->>Player: Hiển thị thông báo lý do từ chối đăng ký
     else Đạt toàn bộ điều kiện đăng ký
         RegSvc->>RegSvc: Xác định status = APPROVED (nếu AUTO) hoặc PENDING (nếu MANUAL)
-        RegSvc->>RegRepo: save(Registration) và tạo TournamentEntry (nếu APPROVED)
+        RegSvc->>RegRepo: save(TournamentEntry) và snapshot registration_roster_members
         activate RegRepo
-        RegRepo->>DB: INSERT INTO registrations (và tournament_entries nếu APPROVED)
+        RegRepo->>DB: INSERT INTO tournament_entries, registration_roster_members
         DB-->>RegRepo: Saved Entities
         deactivate RegRepo
 
@@ -233,7 +233,7 @@ sequenceDiagram
 
     Org->>UI: Chọn Stage 1, chọn chế độ AUTO (RANDOM/SEEDED) và nhấn Tạo nhánh
     activate UI
-    UI->>BracCtrl: POST /api/v1/stages/{stageId}/brackets/generate (GenerateBracketDTO)
+    UI->>BracCtrl: POST /api/v1/tournaments/{tournamentId}/stages/{stageId}/initialize-auto (InitializeAutoBracketRequestDTO)
     activate BracCtrl
     BracCtrl->>BracSvc: generateSingleElimination(stageId, organizerId, mode)
     activate BracSvc
@@ -259,9 +259,9 @@ sequenceDiagram
         Engine-->>BracSvc: BracketStructure (Rounds và Matches)
         deactivate Engine
 
-        BracSvc->>MatchRepo: saveAll(Bracket, Rounds, Matches)
+        BracSvc->>MatchRepo: saveAll(StageParticipants, Matches)
         activate MatchRepo
-        MatchRepo->>DB: INSERT INTO brackets, bracket_rounds, matches
+        MatchRepo->>DB: INSERT INTO stage_participants, matches
         DB-->>MatchRepo: Saved Matches
         deactivate MatchRepo
 
@@ -274,7 +274,7 @@ sequenceDiagram
         BracSvc->>DB: COMMIT TRANSACTION
         BracSvc->>EventPub: publishBracketGeneratedEvent(tournamentId)
         BracSvc-->>BracCtrl: BracketDetailDTO
-        BracCtrl-->>UI: 201 Created (BracketDetailDTO)
+        BracCtrl-->>UI: 200 OK (BracketDetailDTO)
         UI-->>Org: Hiển thị sơ đồ nhánh đấu hoàn chỉnh
     end
 
@@ -290,8 +290,8 @@ sequenceDiagram
 
 - **Thành phần tham gia:** `PLAYER (Bên nộp)`, `PLAYER (Đối thủ)`, `Frontend (React)`, `MatchController`, `MatchService`, `GameRuleStrategy`, `EvidenceStorageService`, `MatchRepository`, `ProgressionEngine`, `PostgreSQL`, `DomainEventPublisher`
 - **Trọng tâm kỹ thuật:**
-  - **Giai đoạn 1 (`UC-17`):** Kiểm tra tính hợp lệ của tỉ số theo `GameRuleStrategy` (`BR-12` → `BR-14`), kiểm tra định dạng/dung lượng 1–3 ảnh bằng chứng (`BR-15`), chuyển trận sang `PENDING_CONFIRMATION` kèm mốc `autoAcceptAt`.
-  - **Giai đoạn 2 (`UC-18`):** Đối thủ phản hồi `Confirm` (chốt `COMPLETED`, tự động đẩy nhánh / cập nhật BXH trong cùng Transaction) hoặc `Dispute` (tạo hồ sơ tranh chấp, khóa tiến trình nhánh sang `DISPUTED` chờ Organizer).
+  - **Giai đoạn 1 (`UC-17`):** Kiểm tra tính hợp lệ của tỉ số theo `GameRuleStrategy` (`BR-12` → `BR-14`), kiểm tra phần mở rộng + magic bytes thuần và dung lượng 1–3 ảnh bằng chứng (`BR-15`, `ADR-006`), chuyển trận sang `PENDING_CONFIRMATION` kèm mốc `autoAcceptAt`.
+  - **Giai đoạn 2 (`UC-18`):** Đối thủ phản hồi `Confirm` (chốt `COMPLETED`, tự động đẩy nhánh / cập nhật BXH trong cùng Transaction) hoặc `Dispute` (bắt buộc 1–3 ảnh bằng chứng phản bác, tạo `DISPUTE_COUNTER`, khóa tiến trình nhánh sang `DISPUTED` chờ Organizer).
 
 ```mermaid
 sequenceDiagram
@@ -323,14 +323,14 @@ sequenceDiagram
 
     MatchSvc->>Storage: validateAndStore(files)
     activate Storage
-    Storage-->>MatchSvc: List<EvidenceUrl> (JPG/PNG/WEBP <= 5MB - BR-15)
+    Storage-->>MatchSvc: 1-3 ảnh bằng chứng (magic bytes JPG/PNG/WEBP <= 5MB - BR-15)
     deactivate Storage
 
     MatchSvc->>DB: BEGIN TRANSACTION
     activate DB
     MatchSvc->>MatchRepo: saveResultAndSetPending(matchId, autoAcceptAt)
     activate MatchRepo
-    MatchRepo->>DB: INSERT INTO match_results, result_evidence & UPDATE matches
+    MatchRepo->>DB: INSERT INTO match_results, match_evidences & UPDATE matches
     DB-->>MatchRepo: Match (PENDING_CONFIRMATION)
     deactivate MatchRepo
     MatchSvc->>DB: COMMIT TRANSACTION
@@ -338,7 +338,7 @@ sequenceDiagram
 
     MatchSvc->>EventPub: publishMatchPendingConfirmEvent(tournamentId, matchId)
     MatchSvc-->>MatchCtrl: MatchDetailDTO (PENDING_CONFIRMATION)
-    MatchCtrl-->>UI: 200 OK
+    MatchCtrl-->>UI: 201 Created
     UI-->>P1: Hiển thị trạng thái chờ đối thủ xác nhận
     deactivate MatchSvc
     deactivate MatchCtrl
@@ -347,15 +347,14 @@ sequenceDiagram
     Note over P1,EventPub: Giai đoạn 2 - Đối thủ kiểm tra bằng chứng và phản hồi (UC-18)
     P2->>UI: Xem tỉ số, ảnh bằng chứng và chọn Confirm hoặc Dispute
     activate UI
-    UI->>MatchCtrl: POST /api/v1/matches/{matchId}/verify (VerifyResultDTO)
-    activate MatchCtrl
-    MatchCtrl->>MatchSvc: verifyResult(matchId, player2Id, action, disputeReason)
-    activate MatchSvc
-
-    MatchSvc->>DB: BEGIN TRANSACTION
-    activate DB
     alt Đối thủ nhấn Xác nhận (CONFIRM)
-        MatchSvc->>MatchRepo: confirmResultAndCompleteMatch(matchId)
+        UI->>MatchCtrl: POST /api/v1/matches/{matchId}/results/{resultId}/confirm (ConfirmResultRequestDTO)
+        activate MatchCtrl
+        MatchCtrl->>MatchSvc: confirmResult(matchId, resultId, player2Id, version)
+        activate MatchSvc
+        MatchSvc->>DB: BEGIN TRANSACTION
+        activate DB
+        MatchSvc->>MatchRepo: confirmResultAndCompleteMatch(matchId, resultId)
         activate MatchRepo
         MatchRepo->>DB: UPDATE match_results (CONFIRMED) & matches (COMPLETED)
         DB-->>MatchRepo: Updated
@@ -368,27 +367,39 @@ sequenceDiagram
         deactivate Engine
 
         MatchSvc->>DB: COMMIT TRANSACTION
+        deactivate DB
         MatchSvc->>EventPub: publishMatchCompletedEvent(tournamentId, matchId)
         MatchSvc-->>MatchCtrl: MatchDetailDTO (COMPLETED)
         MatchCtrl-->>UI: 200 OK
         UI-->>P2: Hiển thị trận đấu đã hoàn tất và nhánh đấu cập nhật
-    else Đối thủ nhấn Khiếu nại (DISPUTE)
-        MatchSvc->>MatchRepo: createDisputeAndLockMatch(matchId, disputeReason)
+        deactivate MatchSvc
+        deactivate MatchCtrl
+    else Đối thủ nhấn Khiếu nại (DISPUTE - bắt buộc 1-3 ảnh)
+        UI->>MatchCtrl: POST /api/v1/matches/{matchId}/results/{resultId}/dispute (Multipart Form)
+        activate MatchCtrl
+        MatchCtrl->>MatchSvc: disputeResult(matchId, resultId, player2Id, dto, files)
+        activate MatchSvc
+        MatchSvc->>Storage: validateAndStore(files)
+        activate Storage
+        Storage-->>MatchSvc: 1-3 ảnh bằng chứng phản bác (magic bytes <= 5MB)
+        deactivate Storage
+        MatchSvc->>DB: BEGIN TRANSACTION
+        activate DB
+        MatchSvc->>MatchRepo: createDisputeCounterAndLockMatch(matchId, resultId, dto)
         activate MatchRepo
-        MatchRepo->>DB: INSERT INTO match_disputes & UPDATE matches (DISPUTED)
+        MatchRepo->>DB: INSERT INTO match_results (DISPUTE_COUNTER), match_evidences & UPDATE match_results/matches (DISPUTED)
         DB-->>MatchRepo: Saved Dispute
         deactivate MatchRepo
 
         MatchSvc->>DB: COMMIT TRANSACTION
+        deactivate DB
         MatchSvc->>EventPub: publishMatchDisputedEvent(tournamentId, matchId)
         MatchSvc-->>MatchCtrl: MatchDetailDTO (DISPUTED)
-        MatchCtrl-->>UI: 200 OK
+        MatchCtrl-->>UI: 201 Created
         UI-->>P2: Thông báo đã gửi khiếu nại tới Organizer
+        deactivate MatchSvc
+        deactivate MatchCtrl
     end
-
-    deactivate DB
-    deactivate MatchSvc
-    deactivate MatchCtrl
     deactivate UI
 ```
 
@@ -442,7 +453,7 @@ sequenceDiagram
     deactivate WS
 
     activate UI
-    UI->>TournCtrl: GET /api/v1/tournaments/{tournamentId} (Đồng bộ lại trạng thái mới nhất)
+    UI->>TournCtrl: GET /api/v1/tournaments/{tournamentId} (đối chiếu stateVersion để đồng bộ lại)
     activate TournCtrl
     TournCtrl->>DB: SELECT trạng thái giải, nhánh đấu, trận đấu và BXH hiện hành
     activate DB

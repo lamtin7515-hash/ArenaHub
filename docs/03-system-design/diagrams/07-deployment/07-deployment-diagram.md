@@ -9,15 +9,15 @@
 
 ## 1. Tổng quan các nút triển khai (Deployment Nodes)
 
-| Thành phần / Node      | Container & Công nghệ                                                | Cổng / Giao thức          | Vai trò & Trạng thái kiến trúc                                                                                                                                                                                  |
-| :--------------------- | :------------------------------------------------------------------- | :------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Client Device**      | Trình duyệt Web (Desktop / Mobile)                                   | `HTTP/HTTPS`, `WS/WSS`    | Giao diện người dùng cuối (Organizer, Player, Admin, Spectator) truy cập ứng dụng SPA và nhận cập nhật trận đấu thời gian thực.                                                                                 |
-| **Reverse Proxy**      | `arenahub-nginx` (`Nginx` – cấu hình tại `infra/nginx/`)             | `80` / `443` (Public)     | Điểm tiếp nhận lưu lượng duy nhất từ bên ngoài; điều hướng tài nguyên tĩnh tới Frontend, chuyển tiếp `/api/v1/*` và nâng cấp kết nối WebSocket `/ws/*` tới Backend _(PROPOSED – chốt chi tiết ở Phase 6)_.      |
-| **Frontend Container** | `arenahub-frontend` (`React`, `TypeScript`, `Tailwind CSS`)          | Nội bộ (`Docker Network`) | Phục vụ gói giao diện Single Page Application (SPA) đã biên dịch tối ưu qua Multi-stage Build _(CONFIRMED)_.                                                                                                    |
-| **Backend Container**  | `arenahub-backend` (`Java 21`, `Spring Boot 3.x` – Modular Monolith) | `8080` (Nội bộ)           | Xử lý toàn bộ nghiệp vụ REST API, RBAC, Bracket Engine, Strategy luật game và WebSocket STOMP Broker _(CONFIRMED)_.                                                                                             |
-| **Database Container** | `arenahub-postgres` (`PostgreSQL`)                                   | `5432` (Nội bộ)           | Nguồn dữ liệu chính thức duy nhất (**Single Source of Truth**), đảm bảo tính toàn vẹn giao dịch ACID cho giải đấu, nhánh đấu và kết quả _(CONFIRMED / ADR-002)_.                                                |
-| **Cache & Broker**     | `arenahub-redis` (`Redis`)                                           | `6379` (Nội bộ)           | Hỗ trợ cache danh sách giải đấu thường xuyên truy cập hoặc Pub/Sub phân phối sự kiện khi cần thiết; không lưu dữ liệu gốc thay thế PostgreSQL _(PROPOSED – chốt phạm vi ở Phase 6)_.                            |
-| **Persistent Volumes** | `pg_data`, `redis_data`, `evidence_data`                             | Volume Mount              | Đảm bảo dữ liệu PostgreSQL không bị mất khi khởi động lại container; lưu trữ tệp ảnh bằng chứng trận đấu nếu chọn giải pháp Local Volume ở Phase 6 _(CONFIRMED cho DB Volume / PROPOSED cho Evidence Storage)_. |
+| Thành phần / Node      | Container & Công nghệ                                                | Cổng / Giao thức          | Vai trò & Trạng thái kiến trúc                                                                                                                                                                     |
+| :--------------------- | :------------------------------------------------------------------- | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Client Device**      | Trình duyệt Web (Desktop / Mobile)                                   | `HTTP/HTTPS`, `WS/WSS`    | Giao diện người dùng cuối (Organizer, Player, Admin, Spectator) truy cập ứng dụng SPA và nhận cập nhật trận đấu thời gian thực.                                                                    |
+| **Reverse Proxy**      | `arenahub-nginx` (`Nginx` – cấu hình tại `infra/nginx/`)             | `80` / `443` (Public)     | Điểm tiếp nhận lưu lượng duy nhất từ bên ngoài; điều hướng tài nguyên tĩnh tới Frontend, chuyển tiếp `/api/v1/*` và nâng cấp kết nối WebSocket `/ws/*` tới Backend _(CONFIRMED – ADR-008)_.        |
+| **Frontend Container** | `arenahub-frontend` (`React`, `TypeScript`, `Tailwind CSS`)          | Nội bộ (`Docker Network`) | Phục vụ gói giao diện Single Page Application (SPA) đã biên dịch tối ưu qua Multi-stage Build _(CONFIRMED)_.                                                                                       |
+| **Backend Container**  | `arenahub-backend` (`Java 21`, `Spring Boot 3.x` – Modular Monolith) | `8080` (Nội bộ)           | Xử lý toàn bộ nghiệp vụ REST API, RBAC, Bracket Engine, Strategy luật game và WebSocket STOMP Broker _(CONFIRMED)_.                                                                                |
+| **Database Container** | `arenahub-postgres` (`PostgreSQL`)                                   | `5432` (Nội bộ)           | Nguồn dữ liệu chính thức duy nhất (**Single Source of Truth**), đảm bảo tính toàn vẹn giao dịch ACID cho giải đấu, nhánh đấu và kết quả _(CONFIRMED – Single Source of Truth)_.                    |
+| **Cache & Broker**     | `arenahub-redis` (`Redis`)                                           | `6379` (Nội bộ)           | Cache đọc công khai ngắn hạn (`30–60s`, evict `AFTER_COMMIT`), blacklist Refresh Token và Rate Limiting; không dùng Redis Sorted Set cho BXH và không thay thế PostgreSQL _(CONFIRMED – ADR-003)_. |
+| **Persistent Volumes** | `pg_data`, `redis_data`, `evidence_data`                             | Volume Mount              | Đảm bảo dữ liệu PostgreSQL không bị mất khi khởi động lại container; lưu trữ tệp ảnh bằng chứng trận đấu qua `LocalVolumeStorageService` _(CONFIRMED – ADR-006, ADR-008)_.                         |
 
 ---
 
@@ -41,7 +41,7 @@ flowchart TB
 
         subgraph DataTier["Data & Cache Containers"]
             Postgres[("PostgreSQL Database\n(Container: arenahub-postgres)\nPort 5432 | Single Source of Truth")]
-            Redis[("Redis Cache / Pub-Sub\n(Container: arenahub-redis)\nPort 6379 | Optional Cache")]
+            Redis[("Redis\n(Container: arenahub-redis)\nPort 6379 | Cache, Blacklist & Rate Limit")]
         end
 
         subgraph StorageTier["Persistent Storage (Docker Volumes)"]
@@ -60,7 +60,7 @@ flowchart TB
     Nginx <-.->|"WebSocket Upgrade (/ws/*)"| Backend
 
     Backend -->|"JDBC / TCP (Port 5432)\nACID Transactions & Migration"| Postgres
-    Backend <-.->|"RESP / TCP (Port 6379)\nCache & Pub-Sub (Proposed)"| Redis
+    Backend <-.->|"RESP / TCP (Port 6379)\nCache, Blacklist & Rate Limit"| Redis
     Backend -->|"File I/O Mount\n1-3 ảnh bằng chứng (<= 5MB)"| EvidenceVolume
 
     Postgres ---|"Persistent Mount"| PgVolume

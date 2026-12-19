@@ -3,7 +3,7 @@
 - **Tài liệu tham chiếu:** `docs/02-requirements/03-srs.md` (`AH-REQ-001`), `docs/07-project-management/ArenaHub_Project_Development_Plan.docx` (Mục 4.5 & 6.1)
 - **Thư mục lưu trữ:** `docs/03-system-design/diagrams/05-component/`
 - **Tệp Draw.io tương ứng:** `05-component-diagram.drawio`
-- **Phạm vi:** Kiến trúc thành phần hệ thống theo định hướng **Modular Monolith** (`ADR-001`), **PostgreSQL Single Source of Truth** (`ADR-002`) và **Strategy Pattern cho Game Rules** (`ADR-003`).
+- **Phạm vi:** Kiến trúc thành phần hệ thống **Modular Monolith** (10 modules, 4 tầng nội bộ), **PostgreSQL Single Source of Truth**, **Strategy Pattern cho Game Rules** (`ADR-001`) và bộ quyết định đã phê duyệt `ADR-001` → `ADR-008` (`CONFIRMED`).
 
 ---
 
@@ -24,7 +24,7 @@ Hệ thống được triển khai thành một khối Backend thống nhất (*
 | **09** | **Game Rules Module** (`gamerules`)             | Cài đặt `GameRuleStrategy` tách biệt logic kiểm tra tính hợp lệ tỉ số và xếp hạng chỉ số phụ cho `Generic`, `Clash of Clans` và `Liên Quân Mobile`.                                                                | `FR-GAME-02` → `05`, `BR-06` → `BR-08`, `BR-12` → `BR-14`         |
 | **10** | **Notification & Real-time** (`notification`)   | Lắng nghe sự kiện miền sau khi giao dịch Database hoàn tất (`AFTER_COMMIT`) và phát thông điệp WebSocket/STOMP tới các kênh giải đấu.                                                                              | `UC-23`, `FR-RTIM-01` → `02`                                      |
 
-> **Ghi chú kiến trúc (`PROPOSED` → Chốt ADR ở Phase 6 `AH-006`):** Cơ chế token xác thực (JWT/Session), phạm vi dùng Redis (Cache/Pub-Sub) và dịch vụ lưu trữ ảnh bằng chứng (`EvidenceStorageService`: Local Volume / MinIO / S3 / Cloudinary) được trừu tượng hóa qua interface để không ảnh hưởng tới lõi nghiệp vụ.
+> **Ghi chú kiến trúc (`CONFIRMED` – `AH-ARCH-001`):** Xác thực dùng JWT Access Token `15 phút` + HttpOnly Refresh Cookie `7 ngày` (`ADR-005`); Redis giới hạn ở cache đọc ngắn hạn `30–60s`, blacklist Refresh Token và rate limiting (`ADR-003`); lưu trữ ảnh bằng chứng dùng `LocalVolumeStorageService` trên volume `evidence_data` kèm kiểm tra magic bytes thuần (`ADR-006`).
 
 ---
 
@@ -90,8 +90,8 @@ flowchart TB
 
     subgraph INFRA["Infrastructure & Persistence Layer"]
         DB[("<b>PostgreSQL</b><br/>Single Source of Truth")]
-        REDIS[("<b>Redis</b><br/>Cache / Pub-Sub (Proposed)")]
-        STORAGE[("<b>Evidence Storage</b><br/>Local / Object Storage (Proposed)")]
+        REDIS[("<b>Redis</b><br/>Cache / Blacklist / Rate Limit (Confirmed)")]
+        STORAGE[("<b>Evidence Storage</b><br/>Local Volume: evidence_data (Confirmed)")]
     end
 
     SPA -- "HTTPS / JSON (REST API)" --> API
@@ -108,5 +108,5 @@ flowchart TB
 ## 3. Nguyên tắc phụ thuộc giữa các Component
 
 1. **Không phụ thuộc vòng (Acyclic Dependencies):** Luồng phụ thuộc đi một chiều từ tầng giao tiếp (`API Gateway`) --> các module nghiệp vụ (`Tournament`, `Registration`, `Bracket`, `Match`) --> tầng miền dùng chung (`Game Rules`, `Notification`) và tầng dữ liệu (`PostgreSQL`).
-2. **Đảo ngược phụ thuộc cho luật game (`Strategy Pattern`):** `Bracket & Stage Engine` và `Match & Result Module` chỉ giao tiếp với interface `GameRuleStrategy`, không phụ thuộc trực tiếp vào lớp cài đặt cụ thể của từng trò chơi (`GenericRuleStrategy`, `ClashOfClansRuleStrategy`, `LienQuanRuleStrategy`).
+2. **Đảo ngược phụ thuộc cho luật game (`Strategy Pattern`):** `Bracket & Stage Engine` và `Match & Result Module` chỉ giao tiếp với interface `GameRuleStrategy`, không phụ thuộc trực tiếp vào lớp cài đặt cụ thể của từng trò chơi (`GenericRuleStrategy`, `ClashOfClansRuleStrategy`, `ArenaOfValorRuleStrategy`).
 3. **Giao tiếp bất đồng bộ nội bộ bằng Domain Events:** Các module `Tournament`, `Bracket` và `Match` không gọi trực tiếp WebSocket Broker trong lúc đang chạy Transaction; thay vào đó phát sự kiện miền để `Notification & Real-time Module` xử lý ở pha `AFTER_COMMIT`, đảm bảo dữ liệu trên PostgreSQL luôn nhất quán trước khi cập nhật giao diện người dùng.
