@@ -86,7 +86,7 @@ Confirmed MVP game rulesets:
 **Clash of Clans**
 
 - Individual or team-based tournament configurations (including 5v5 Clan War formats).
-- Multi-metric scoring: total stars, total destruction percentage, and average attack duration.
+- Multi-metric scoring: total stars, average destruction percentage (`0–100%`), and average attack duration (star-earning attacks only; `null` when `0` stars).
 - Tiered game-specific tie-breaking rules (including 1v1 sudden-death tie-breaker matches) and group stage standings.
 - Custom match result validation tied to specific tournament rulebook versions.
 
@@ -95,7 +95,7 @@ Confirmed MVP game rulesets:
 - Team-based tournament participation with active roster (5 starters) and substitute limits (up to 2 substitutes).
 - Best-of-series formats (`BO3`, `BO5`, `BO7`) with Global Ban-Pick ruleset constraints.
 - Individual game result tracking, alternating Blue/Red side selection rotation, and series score tracking.
-- Tower destruction and kill count tracking for Group Stage and Swiss Stage tie-breakers.
+- Tower destruction and kill count tracking for Group Stage tie-breakers.
 
 ## 4. MVP Core Features (CONFIRMED)
 
@@ -103,8 +103,7 @@ The following 18 core feature groups are confirmed for the MVP scope (`03-srs.md
 
 ### User and Team Management
 
-- User registration, authentication, and Role-Based Access Control (`ADMIN`, `ORGANIZER`, `PLAYER`, `SPECTATOR`).
-- User profiles and multi-game Player Gaming Profiles (`In-Game Name / Tag / ID`).
+- User registration, authentication, and multi-role RBAC via N-N `user_roles` (`ADMIN`, `ORGANIZER`, `PLAYER`; `SPECTATOR` is public unauthenticated access and is not stored in `user_roles`; immediate self-enable for `ORGANIZER`; self-assigning `ADMIN` blocked; organizers cannot register in their own tournaments).
 - Team creation, captain assignment, and roster management (`Min/Max` starters and substitutes).
 
 ### Tournament Management
@@ -116,15 +115,14 @@ The following 18 core feature groups are confirmed for the MVP scope (`03-srs.md
 
 ### Bracket and Stage Management
 
-- Automated `Single Elimination` bracket generation (`Random` or `Seeded` with automatic `BYE` allocation).
-- Manual setup (`MANUAL`) for `Single Elimination`, `Group Stage`, `Swiss Stage` (up to 16 teams for Arena of Valor), and `Double Elimination`.
+- `Single Elimination` supporting both automatic (`AUTO`: `RANDOM` or `SEEDED` with `BYE` allocation) and manual (`MANUAL`) setup, plus manual setup (`MANUAL`) for `Group Stage`, `Swiss Stage` (Arena of Valor standardized at `N = 16` with `3W/3L` or `N = 8` with `2W/2L`), and `Double Elimination`.
 - Automatic bracket progression, group stage standings calculation, and Swiss bracket status tracking (`Qualified` / `Eliminated`).
 - Round-level and match-level scheduling.
 
 ### Match Management and Result Verification
 
 - Match score submission validated against the active game ruleset.
-- Direct screenshot evidence upload (`JPG`, `PNG`, `WEBP`, up to 3 files, max 5MB each).
+- Direct screenshot evidence upload (`JPG`, `PNG`, `WEBP`, 1–3 files required for match result submission `UC-17`, max 5MB each).
 - Opponent cross-verification (`Confirm` or `Dispute`) with configurable `Auto-Accept` timeout (default 30 minutes).
 - Organizer dispute resolution, per-match `Forfeit` handling, match reset, and immutable `Audit Log`.
 
@@ -136,60 +134,62 @@ The following 18 core feature groups are confirmed for the MVP scope (`03-srs.md
 
 ### Real-time Features
 
-- Real-time match score updates, bracket progression, standings, and tournament announcements via WebSocket.
-- Automatic state resynchronization via REST API upon WebSocket reconnection.
+- Real-time match score updates, bracket progression, standings, and tournament/stage status system events via WebSocket (STOMP). No persistent `notifications` or `tournament_announcements` tables in MVP.
+- Automatic state resynchronization via REST API using `stateVersion` upon WebSocket reconnection.
 
 ### Organizer Dashboard
 
 - Centralized management dashboard for registration approvals, stage/bracket coordination, live match monitoring, and dispute queues.
 
-## 5. Proposed Technology Stack
+## 5. Technology Stack
 
-| Component               | Technology                       |
-| ----------------------- | -------------------------------- |
-| Programming Language    | Java 21                          |
-| Backend Framework       | Spring Boot                      |
-| Security                | Spring Security                  |
-| ORM                     | Spring Data JPA                  |
-| Frontend                | React                            |
-| Frontend Language       | TypeScript                       |
-| Styling                 | Tailwind CSS                     |
-| Database                | PostgreSQL                       |
-| Caching                 | Redis                            |
-| Real-time Communication | WebSocket                        |
-| Containerization        | Docker                           |
-| Orchestration           | Docker Compose                   |
-| Unit Testing            | JUnit 5, Mockito                 |
-| Integration Testing     | Spring Boot Test, Testcontainers |
-| Load Testing            | k6                               |
-| Version Control         | Git, GitHub                      |
+| Component               | Technology                                              |
+| ----------------------- | ------------------------------------------------------- |
+| Programming Language    | Java 21                                                 |
+| Backend Framework       | Spring Boot 3.x                                         |
+| Security                | Spring Security (JWT `15m` + HttpOnly Cookie `7d`)      |
+| ORM                     | Spring Data JPA (Hibernate `ddl-auto=validate`)         |
+| Database Migration      | Flyway (PostgreSQL SQL-first)                           |
+| API Documentation       | Swagger / OpenAPI                                       |
+| Frontend                | React (Feature-sliced Architecture)                     |
+| Frontend Language       | TypeScript                                              |
+| Frontend State & Forms  | TanStack Query, React Hook Form, Zod                    |
+| Styling                 | Tailwind CSS                                            |
+| Database                | PostgreSQL (Single Source of Truth)                     |
+| Caching & Security Ops  | Redis (short-TTL cache, token blacklist, rate limit)    |
+| Real-time Communication | WebSocket (STOMP)                                       |
+| Evidence File Storage   | Local Docker Volume (`evidence_data`, magic-byte check) |
+| Reverse Proxy           | Nginx (TLS termination & WebSocket upgrade)             |
+| Containerization        | Docker                                                  |
+| Orchestration           | Docker Compose                                          |
+| Unit Testing            | JUnit 5, Mockito                                        |
+| Integration Testing     | Spring Boot Test, Testcontainers                        |
+| Load Testing            | k6                                                      |
+| Version Control         | Git, GitHub                                             |
 
 Technology choices may be refined during system design when justified by technical requirements.
 
-## 6. System Architecture Direction
+## 6. System Architecture
 
-The initial architectural direction is a Modular Monolith.
+ArenaHub uses a **Modular Monolith** architecture organized into 10 independent business modules under `com.arenahub.<module>` with strict one-way dependencies (no circular dependencies):
 
-The application is expected to be organized into independent business modules:
+- `auth` – JWT / Refresh Cookie rotation, Redis blacklist, CSRF/Origin checks.
+- `user` – User profiles, `user_roles`, account status (`ACTIVE`/`SUSPENDED`), multi-game `PlayerGamingProfile`.
+- `team` – Team creation, captain assignment, roster management.
+- `game` – Supported games and versioned `GameRuleset` catalog.
+- `gamerules` – `GameRuleStrategy` implementations (`GenericRuleStrategy`, `ClashOfClansRuleStrategy`, `ArenaOfValorRuleStrategy`).
+- `tournament` – Tournament lifecycle (`DRAFT` → `COMPLETED`/`CANCELLED`), multi-stage setup, public discovery.
+- `registration` – Registration, approvals, `Quick Add`, roster snapshot locking.
+- `bracket` – Pre-bracket state gate, Single Elimination (`AUTO`/`MANUAL`), Group/Swiss/Double (`MANUAL`), standings, stage transitions.
+- `match` – Scheduling, score submission, cross-verification, `Auto-Accept` (`FOR UPDATE SKIP LOCKED`), disputes, forfeits, resets, `LocalVolumeStorageService`, immutable `Audit Log`.
+- `notification` – `AFTER_COMMIT` domain event listeners, STOMP `ChannelInterceptor`, real-time System Events (no persistent notification table in MVP).
 
-- Authentication Module
-- User Management Module
-- Team Management Module
-- Game Management Module
-- Tournament Management Module
-- Registration Module
-- Bracket Management Module
-- Match Management Module
-- Game Rules Module
-- Notification Module
+Each module follows 4 internal layers: `api` (Controller/DTO/Validation), `application` (Service/`@Transactional`/Events), `domain` (Entity/Rules/Strategy/Port), and `infrastructure` (JPA/Redis/Storage/STOMP/Scheduler).
 
-The architecture aims to maintain clear module boundaries while avoiding unnecessary distributed-system complexity.
-
-PostgreSQL will serve as the primary persistent data store.
-
-Redis will be introduced for caching and other use cases where it provides measurable benefits.
-
-WebSocket will be used for real-time communication between the backend and connected clients.
+- **PostgreSQL** (17 tables, UUID PKs, `TIMESTAMPTZ` UTC, Flyway SQL migrations) serves as the Single Source of Truth.
+- **Redis** is scoped to short-TTL public read caches (`30–60s`, evicted `AFTER_COMMIT`), refresh token blacklisting, and rate limiting. No Redis Sorted Set leaderboards in MVP.
+- **WebSocket (STOMP)** publishes System Events strictly `AFTER_COMMIT` to `/topic/tournaments/{tournamentId}` and `/user/queue/match-events`, enforcing access control for `DRAFT` tournaments and supporting REST resync via `stateVersion`.
+- **Concurrency control** combines `@Version` optimistic locking (`409 Conflict`), `SELECT ... FOR UPDATE` on registration capacity/lock gates, and `FOR UPDATE SKIP LOCKED` for the `Auto-Accept` scheduler.
 
 ## 7. Software Development Lifecycle
 
@@ -246,8 +246,12 @@ ArenaHub/
 │   │   │   ├── 06-class/
 │   │   │   └── 07-deployment/
 │   │   ├── architecture/
+│   │   │   └── 01-system-architecture-and-adr.md
 │   │   ├── database/
+│   │   │   └── 01-erd-and-database-schema.md
 │   │   └── api/
+│   │       ├── 01-rest-api-specification.md
+│   │       └── 02-dto-and-websocket-spec.md
 │   ├── 04-ui-ux/
 │   │   ├── 01-user-flow-and-ia.md
 │   │   └── figma-links.md
@@ -315,19 +319,15 @@ Important test scenarios include:
 
 ## 11. Deployment Strategy
 
-The application is planned to be containerized using Docker.
+The application is containerized using Docker and orchestrated with Docker Compose on an internal network (`arenahub-net`):
 
-The proposed deployment environment includes:
+- `arenahub-nginx` – Reverse proxy, TLS termination, and WebSocket upgrade headers (ports `80/443`).
+- `arenahub-frontend` – Static React SPA build.
+- `arenahub-backend` – Spring Boot 3.x (REST API, STOMP WebSocket, Scheduler) with persistent volume `evidence_data`.
+- `arenahub-postgres` – PostgreSQL database with persistent volume `pg_data`.
+- `arenahub-redis` – Redis cache/blacklist/rate-limit store with persistent volume `redis_data`.
 
-- Frontend container.
-- Backend container.
-- PostgreSQL container.
-- Redis container.
-- Nginx where required.
-
-Docker Compose will be used to manage the application services.
-
-GitHub Actions may be introduced for automated testing and build workflows.
+All services include container health checks. GitHub Actions may be introduced for automated testing and build workflows.
 
 ## 12. Documentation
 
@@ -351,20 +351,20 @@ Project documentation is maintained in the `docs/` directory:
   - `docs/03-system-design/diagrams/05-component/` – Component Diagram (`Modular Monolith` 10 business modules).
   - `docs/03-system-design/diagrams/06-class/` – Selective Class Diagram (`Domain Entities`, `GameRuleStrategy`, `Core Engines & Services`).
   - `docs/03-system-design/diagrams/07-deployment/` – Deployment Diagram (`Docker Compose` multi-container topology).
-- **In Progress (Week 2 – UI/UX Design):**
-  - `docs/04-ui-ux/01-user-flow-and-ia.md` (`AH-UI-001`) – Information Architecture, Sitemap, and role-based User Flows.
-  - `docs/04-ui-ux/figma-links.md` (`AH-UI-002`) – Figma workspace links, Design System tokens, and 12-screen MVP progress tracker.
+- **Completed (Week 3 – System Architecture, Database & API Design):**
+  - `docs/03-system-design/architecture/01-system-architecture-and-adr.md` (`AH-ARCH-001`) – Modular Monolith architecture (10 modules, 4 layers), Frontend/Docker layout, and confirmed decisions `ADR-001` → `ADR-008`.
+  - `docs/03-system-design/database/01-erd-and-database-schema.md` – PostgreSQL ERD, 17-table schema specification, constraints, indexes, and Flyway migration plan.
+- `docs/03-system-design/api/01-rest-api-specification.md` – REST API contracts covering `UC-01` → `UC-24`, auth/RBAC rules, and error handling.
+  - `docs/03-system-design/api/02-dto-and-websocket-spec.md` – Request/Response DTOs (including 3 ruleset `metrics_json` schemas) and STOMP WebSocket event contracts.
 - **Pending (Week 2 – Week 8):**
   - Remaining 10/12 High-fidelity UI screens & Interactive Prototype on Figma (`docs/04-ui-ux/`).
-  - System Architecture & ADRs (`docs/03-system-design/architecture/`).
-  - Database Schema & ERD (`docs/03-system-design/database/`).
-  - API Specification (`docs/03-system-design/api/`).
+  - Cross-document sync before coding (`06-class-diagram.md`, `03-srs.md`, `07-deployment-diagram.md`, and `ArenaHub_Project_Development_Plan.docx` Decision/Change Logs).
   - Test Plan & Test Reports (`docs/05-testing/`).
   - Deployment & Installation Guides (`docs/06-deployment/`).
 
 ## 13. Current Project Status
 
-**Current Phase: Week 2 In Progress – Phase 4: System Modeling (`AH-004`) Completed / Phase 5: UI/UX Design (`AH-005`) In Progress**
+**Current Phase: Week 3 – Phase 6: System Architecture, Database & API Design (`AH-006`) Completed / Phase 5: UI/UX Design (`AH-005`) In Progress (2/12 screens)**
 
 Completed:
 
@@ -372,7 +372,8 @@ Completed:
 - **Phase 1 – Problem Discovery (`AH-001`):** Completed all 4 deliverables in `docs/01-discovery/` (`AH-DISC-001` → `AH-DISC-004`).
 - **Phase 2 – Product Research (`AH-002`):** Completed benchmarking report and competitive gap analysis in `docs/02-requirements/` (`AH-PROD-001` → `AH-PROD-002`).
 - **Phase 3 – Requirement Analysis (`AH-003`):** Completed `docs/02-requirements/03-srs.md` (`AH-REQ-001`) with `CONFIRMED` MVP scope (18 feature groups, Multi-stage support, Single Elimination Auto/Manual, Manual Group Stage / Swiss Stage / Double Elimination, Generic + Clash of Clans + Arena of Valor rulesets).
-- **Phase 4 – System Modeling (`AH-004`):** Completed all 7 UML diagram sets (`.md` specifications and `.drawio` diagrams) in `docs/03-system-design/diagrams/`, verified 100% consistent with `03-srs.md`.
+- **Phase 4 – System Modeling (`AH-004`):** Completed all 7 UML diagram sets (`.md` specifications and `.drawio` diagrams) in `docs/03-system-design/diagrams/`.
+- **Phase 6 – System Architecture, Database & API Design (`AH-006`):** Approved `ADR-001` → `ADR-008`, completed Modular Monolith technical design (`AH-ARCH-001`), 17-table PostgreSQL ERD & schema, REST API specification (`UC-01` → `UC-24`), DTOs, and STOMP WebSocket event contracts.
 
 In Progress:
 
@@ -380,8 +381,8 @@ In Progress:
 
 Pending:
 
+- **Pre-Phase 7 Sync:** Update `LienQuanRuleStrategy` → `ArenaOfValorRuleStrategy` (`06-class-diagram.md`), add Swiss `N=8/16`, self-enable `ORGANIZER` and no-`notifications`-table notes (`03-srs.md`), confirm `arenahub-nginx`/`arenahub-redis` (`07-deployment-diagram.md`), and log `ADR-001` → `ADR-008` in `ArenaHub_Project_Development_Plan.docx`.
 - **Phase 5 (Remaining):** Complete remaining 10/12 High-fidelity UI screens and Interactive Prototype on Figma (`AH-005`).
-- **Phase 6:** System Architecture, ADRs, Database Design, ERD & API Specification (`AH-006`).
 - **Phase 7:** Backend & Frontend Implementation (`AH-007` → `AH-010`).
 - **Phase 8 & 9:** Testing & Deployment (`AH-011`, `AH-012`).
 
@@ -417,7 +418,3 @@ The following principles guide the development of ArenaHub:
 ---
 
 _ArenaHub is an independent personal Software Engineering project. Its requirements, architecture, and features will be refined through research, analysis, implementation, and evaluation._
-
-```
-
-```

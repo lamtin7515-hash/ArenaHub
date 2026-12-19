@@ -4,7 +4,7 @@
 - **Giai đoạn:** Phase 5 – UI/UX Design (`AH-005`)
 - **Tài liệu tham chiếu:** `01-user-flow-and-ia.md` (`AH-UI-001`), `03-srs.md` (`AH-REQ-001`), `ArenaHub_Project_Development_Plan.docx`
 - **Trạng thái:** In Progress (Design System, User Flow/IA, Tournament Discovery & Landing Page Completed)
-- **Cập nhật lần cuối:** 15/12/2026
+- **Cập nhật lần cuối:** 19/12/2026
 
 ---
 
@@ -79,9 +79,8 @@ Bảng quy đổi dưới đây đảm bảo tính đồng nhất tuyệt đối
 
 ## 5. Tiêu chí nghiệm thu Phase 5 (`AH-005`)
 
-- [ ] Gắn đầy đủ 3 đường dẫn Figma hợp lệ ở Mục 1 (kiểm tra mở được ở chế độ ẩn danh với quyền _View_).
+- [ ] Gắn đường dẫn Figma Workspace hợp lệ ở Mục 1 (kiểm tra mở được ở chế độ ẩn danh với quyền _View_).
 - [ ] Hoàn thiện đủ **12 màn hình cốt lõi** ở cả bản **Desktop (`1440px`)** và **Mobile (`390px`)** trên trang `04. UI Screens (MVP)`.
 - [ ] Thể hiện đủ **4 trạng thái giao diện** (`Loading`, `Empty`, `Error`, `Success`) theo yêu cầu `NFR-USA-01`.
 - [ ] Nối dây luồng tương tác chính trên trang `05. Interactive Prototype` (`Khám phá giải` --> `Chi tiết giải` --> `Nhánh đấu` --> `Chi tiết trận & Nộp/Xác nhận kết quả`).
 - [ ] Đối chiếu lần cuối với `03-srs.md` để xác nhận không chứa tính năng thuộc danh mục `DEFERRED`.
-  > > > > > > > e8899c7 (docs(ui-ux): checkpoint phase 5 progress (2/12 screens) before phase 6)

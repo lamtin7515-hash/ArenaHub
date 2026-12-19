@@ -9,13 +9,13 @@
 
 ## 1. Tổng quan các nhóm lớp trọng tâm
 
-| Nhóm thành phần          | Các lớp đại diện                                                                                                | Vai trò trong kiến trúc miền                                                                                                                                                                           |
-| :----------------------- | :-------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Game & Ruleset**       | `Game`, `GameRuleset`                                                                                           | Quản lý danh mục trò chơi (`Generic`, `Clash of Clans`, `Liên Quân Mobile`) và cấu hình thông số luật thi đấu áp dụng cho giải.                                                                        |
-| **Tournament & Stage**   | `Tournament`, `TournamentStage`, `TournamentEntry`                                                              | Biểu diễn giải đấu đa giai đoạn (`Multi-stage`), cấu hình thể thức từng giai đoạn (`Single Elimination`, `Group`, `Swiss`, `Double Elimination`) và danh sách suất tham dự (`APPROVED`, `seedNumber`). |
-| **Match & Verification** | `Match`, `MatchResult`                                                                                          | Quản lý cặp đấu theo vòng/nhánh, liên kết trận kế tiếp (`nextMatchId`), lưu tỉ số đặc thù từng game (`metricsJson`), 1–3 ảnh bằng chứng và thời điểm tự động duyệt (`autoAcceptAt`).                   |
-| **Game Rule Strategy**   | `GameRuleStrategy` (`<<interface>>`), `GenericRuleStrategy`, `ClashOfClansRuleStrategy`, `LienQuanRuleStrategy` | Áp dụng **Strategy Pattern** (`ADR-003`) để tách biệt quy tắc kiểm tra cấu hình giai đoạn, tính hợp lệ tỉ số và thứ tự xét chỉ số phụ khỏi lõi `BracketService` và `MatchService`.                     |
-| **Application Services** | `TournamentService`, `BracketService`, `MatchService`                                                           | Điều phối giao dịch nghiệp vụ (`@Transactional`), kiểm tra cổng `Pre-Bracket State Gate`, đẩy tiến trình nhánh/BXH và phát sự kiện miền sau khi commit.                                                |
+| Nhóm thành phần          | Các lớp đại diện                                                                                                    | Vai trò trong kiến trúc miền                                                                                                                                                                           |
+| :----------------------- | :------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| **Game & Ruleset**       | `Game`, `GameRuleset`                                                                                               | Quản lý danh mục trò chơi (`Generic`, `Clash of Clans`, `Liên Quân Mobile`) và cấu hình thông số luật thi đấu áp dụng cho giải.                                                                        |
+| **Tournament & Stage**   | `Tournament`, `TournamentStage`, `TournamentEntry`                                                                  | Biểu diễn giải đấu đa giai đoạn (`Multi-stage`), cấu hình thể thức từng giai đoạn (`Single Elimination`, `Group`, `Swiss`, `Double Elimination`) và danh sách suất tham dự (`APPROVED`, `seedNumber`). |
+| **Match & Verification** | `Match`, `MatchResult`                                                                                              | Quản lý cặp đấu theo vòng/nhánh, liên kết trận kế tiếp (`nextMatchId`), lưu tỉ số đặc thù từng game (`metricsJson`), 1–3 ảnh bằng chứng và thời điểm tự động duyệt (`autoAcceptAt`).                   |
+| **Game Rule Strategy**   | `GameRuleStrategy` (`<<interface>>`), `GenericRuleStrategy`, `ClashOfClansRuleStrategy`, `ArenaOfValorRuleStrategy` | Áp dụng **Strategy Pattern** (`ADR-001`) để tách biệt quy tắc kiểm tra cấu hình giai đoạn, tính hợp lệ tỉ số và thứ tự xét chỉ số phụ khỏi lõi `BracketService` và `MatchService`.                     |     |
+| **Application Services** | `TournamentService`, `BracketService`, `MatchService`                                                               | Điều phối giao dịch nghiệp vụ (`@Transactional`), kiểm tra cổng `Pre-Bracket State Gate`, đẩy tiến trình nhánh/BXH và phát sự kiện miền sau khi commit.                                                |
 
 ---
 
@@ -134,7 +134,7 @@ classDiagram
         +compareTieBreakers(StandingRow a, StandingRow b) int
     }
 
-    class LienQuanRuleStrategy {
+    class ArenaOfValorRuleStrategy {
         +supports(String gameCode) boolean
         +validateStageConfig(TournamentStage stage, int entryCount) void
         +validateScore(GameRuleset ruleset, MatchResult result) void
@@ -177,7 +177,7 @@ classDiagram
 
     GameRuleStrategy <|.. GenericRuleStrategy
     GameRuleStrategy <|.. ClashOfClansRuleStrategy
-    GameRuleStrategy <|.. LienQuanRuleStrategy
+    GameRuleStrategy <|.. ArenaOfValorRuleStrategy
 
     TournamentService ..> Tournament : manages
     TournamentService ..> GameRuleset : validates
